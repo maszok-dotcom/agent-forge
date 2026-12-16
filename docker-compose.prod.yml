@@ -1,0 +1,30 @@
+# Wdrożenie na VPS za istniejącym Traefikiem (obok OpenClaw, bez dotykania go).
+# Wymaga w .env: ANTHROPIC_API_KEY, FORGE_PANEL_USER, FORGE_PANEL_PASSWORD,
+# FORGE_DOMAIN, TRAEFIK_NETWORK, TRAEFIK_CERTRESOLVER, TRAEFIK_ENTRYPOINT.
+services:
+  forge:
+    build: .
+    image: agent-forge:latest
+    container_name: agent-forge
+    restart: unless-stopped
+    env_file: .env
+    command: ["panel", "--host", "0.0.0.0", "--port", "8800"]
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml:ro
+    mem_limit: 2g
+    cpus: 1.5
+    networks: [proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.agent-forge.rule=Host(`${FORGE_DOMAIN}`)
+      - traefik.http.routers.agent-forge.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.agent-forge.tls=true
+      - traefik.http.routers.agent-forge.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.services.agent-forge.loadbalancer.server.port=8800
+
+networks:
+  proxy:
+    external: true
+    name: ${TRAEFIK_NETWORK}
