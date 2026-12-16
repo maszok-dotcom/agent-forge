@@ -9,7 +9,7 @@ Projekt: dokument „Samoreplikujący się system agentów — projekt MVP”.
 ## Stan: etap 0 (szkielet)
 
 Działa:
-- pętla agenta na Claude (Opus 5.5 dla matki; dzieci: Opus / Sonnet / Haiku 5.5),
+- pętla agenta na Claude (Sonnet 5.5 dla matki w wariancie Minimum; dzieci: Opus / Sonnet / Haiku 5.5),
 - spawner: matka tworzy dziecko z **genomu** (cel, prompt, model, narzędzia, budżet, effort),
 - **strażnik**: limit głębokości, liczby agentów, dzieci na rodzica, budżet dziecka z puli rodzica,
   dzienny budżet systemu, limit kroków, **kill switch**,
@@ -69,10 +69,10 @@ Flagi wywołań są w `config.yaml` (`external`) i warto je sprawdzić z aktualn
 | Limit | Domyślnie |
 | --- | --- |
 | głębokość drzewa | 3 |
-| aktywni agenci | 10 |
+| aktywni agenci | 6 |
 | dzieci na agenta | 4 |
-| budżet zadania | 2 USD (maks. 10) |
-| budżet dzienny | 5 USD |
+| budżet zadania | 0,5 USD (maks. 3) |
+| budżet dzienny | 1,6 USD (ok. 50 USD / mies.) |
 | kroki na agenta | 40 |
 
 Dziecko nie może dostać „wrażliwych” narzędzi (`run_claude_code`, `run_codex`), których nie ma

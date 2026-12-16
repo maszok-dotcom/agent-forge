@@ -38,7 +38,7 @@ def test_mother_spawns_child_and_gets_report(cfg):
         return [ToolUse("finish", {"report": "matka: zrobione"})]
 
     forge = Forge(cfg, FakeLLM(script))
-    assert forge.submit("research") == "matka: zrobione"
+    assert forge.submit("research", budget_usd=2) == "matka: zrobione"
     rows = forge.reg.tree()
     assert len(rows) == 2
     child = rows[1]
@@ -68,7 +68,7 @@ def test_depth_limit_stops_runaway_replication(cfg):
 def test_child_budget_cannot_exceed_parent(cfg):
     def script(model, system, messages):
         if len(messages) == 1:
-            return [ToolUse("spawn_agent", spawn_input("drogi", budget=5.0))]
+            return [ToolUse("spawn_agent", spawn_input("drogi", budget=2.5))]
         return [ToolUse("finish", {"report": messages[-1]["content"][0]["content"]})]
 
     forge = Forge(cfg, FakeLLM(script))
@@ -162,7 +162,7 @@ def test_sibling_children_run_in_parallel(cfg):
         return [ToolUse("finish", {"report": "oba gotowe"})]
 
     forge = Forge(cfg, FakeLLM(script))
-    assert forge.submit("dwa niezależne zadania") == "oba gotowe"
+    assert forge.submit("dwa niezależne zadania", budget_usd=2) == "oba gotowe"
     assert len(forge.reg.tree()) == 3
 
 

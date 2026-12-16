@@ -2,18 +2,18 @@
 # agent nie może ich zmienić.
 limits:
   max_depth: 3                # matka = 0, dziecko = 1, wnuk = 2, prawnuk = 3
-  max_active_agents: 10       # łącznie w całym systemie
+  max_active_agents: 6        # łącznie w całym systemie
   max_children_per_agent: 4
-  default_task_budget_usd: 2.0
-  max_task_budget_usd: 10.0   # najwięcej, ile matka może przyznać jednemu zadaniu
-  daily_budget_usd: 5.0       # ok. 150 USD / miesiąc
+  default_task_budget_usd: 0.5
+  max_task_budget_usd: 3.0    # najwięcej na jedno zadanie
+  daily_budget_usd: 1.6       # ok. 50 USD / miesiąc (wariant Minimum)
   max_steps_per_agent: 40     # liczba obiegów pętli agenta
   idle_timeout_minutes: 120   # brak postępu -> auto-stop
 
 models:
-  mother: claude-opus-5-5
+  mother: claude-sonnet-5-5   # przy większym budżecie: claude-opus-5-5
   allowed: [claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5]
-  default_child: claude-sonnet-5-5
+  default_child: claude-haiku-5-5
 
 # USD za 1 mln tokenów (wejście, wyjście)
 pricing:
