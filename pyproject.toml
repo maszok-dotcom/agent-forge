@@ -1,0 +1,22 @@
+[project]
+name = "agent-forge"
+version = "0.1.0"
+description = "Agent-matka, który tworzy wyspecjalizowane agenty w ramach twardych limitów"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+forge = "agent_forge.cli:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["agent_forge"]

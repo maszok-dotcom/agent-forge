@@ -1,0 +1,14 @@
+services:
+  forge:
+    build: .
+    env_file: .env            # ANTHROPIC_API_KEY=...
+    volumes:
+      - ./data:/app/data      # rejestr, logi, katalogi robocze agentów
+      - ./config.yaml:/app/config.yaml:ro
+      # logowanie do subskrypcji (opcjonalnie): po `claude` / `codex login` na hoście
+      - ${HOME}/.claude:/home/forge/.claude
+      - ${HOME}/.codex:/home/forge/.codex
+    stdin_open: true
+    tty: true
+    mem_limit: 4g
+    cpus: 2
