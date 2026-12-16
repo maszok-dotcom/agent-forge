@@ -20,9 +20,11 @@ Działa:
 Etap 1 (w toku):
 - **sandbox Docker**: każde wywołanie `claude -p` / `codex exec` w osobnym, jednorazowym kontenerze
   (limit pamięci, CPU i procesów, bez uprawnień, tylko katalog roboczy agenta), kill switch zabija
-  wszystkie kontenery agentów.
+  wszystkie kontenery agentów,
+- **równoległe dzieci**: gdy matka zleca kilka niezależnych podzadań naraz, dzieci pracują
+  równolegle; limity sprawdzane są atomowo, więc wyścig nie przekroczy limitu dzieci ani budżetu.
 
-Jeszcze nie ma: równoległe dzieci, panel web, pamięć i skille, samomodyfikacja kodu, WhatsApp.
+Jeszcze nie ma: panel web, pamięć i skille, samomodyfikacja kodu, WhatsApp.
 
 ### Tryb docker
 

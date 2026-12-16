@@ -1,7 +1,9 @@
 """Harness: wspólna pętla agenta, spawner i obsługa pytań do użytkownika."""
 from __future__ import annotations
 
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
@@ -11,7 +13,7 @@ from .guard import BudgetExceeded, Guard, GuardError, Killed
 from .llm import LLM, cost_usd
 from .registry import Registry
 from .sandbox import Sandbox
-from .tools import Finished, ToolBox, ToolError, tool_defs
+from .tools import ToolBox, ToolError, tool_defs
 
 NUDGE = "Jeśli zadanie jest skończone, wywołaj finish z raportem. Jeśli nie, kontynuuj pracę."
 
@@ -27,6 +29,7 @@ class Forge:
         self.guard = Guard(cfg, self.reg, self.sandbox)
         self.ask_callback = ask_callback
         self.on_event = on_event or (lambda agent_id, text: None)
+        self._spawn_lock = threading.Lock()  # sprawdzenie limitów i zapis dziecka atomowo
 
     # --- wejście od użytkownika -------------------------------------------
     def submit(self, task: str, budget_usd: float | None = None) -> str:
@@ -55,14 +58,15 @@ class Forge:
     # --- pętla agenta -------------------------------------------------------
     def run_agent(self, genome: Genome, task: str, parent_id: str | None) -> str:
         genome.validate(self.cfg.allowed_models)
-        if parent_id is None:
-            self.guard.check_kill()
-            depth = 0
-        else:
-            depth = self.guard.check_spawn(parent_id, genome.budget_usd)
-        agent_id = self.reg.create_agent(parent_id=parent_id, depth=depth, name=genome.name,
-                                         genome_yaml=genome.to_yaml(), task=task,
-                                         budget_usd=genome.budget_usd)
+        with self._spawn_lock:
+            if parent_id is None:
+                self.guard.check_kill()
+                depth = 0
+            else:
+                depth = self.guard.check_spawn(parent_id, genome.budget_usd)
+            agent_id = self.reg.create_agent(parent_id=parent_id, depth=depth, name=genome.name,
+                                             genome_yaml=genome.to_yaml(), task=task,
+                                             budget_usd=genome.budget_usd)
         ws = self.cfg.workspaces / agent_id
         ws.mkdir(parents=True, exist_ok=True)
         (ws / "GENOME.yaml").write_text(genome.to_yaml(), encoding="utf-8")
@@ -117,24 +121,31 @@ class Forge:
                 messages.append({"role": "user", "content": NUDGE})
                 continue
 
-            results = []
             for call in calls:
-                self.reg.log(agent_id, "tool_call", {"tool": call.name, "input": call.input})
-                try:
-                    out = tools.call(call.name, call.input)
-                    results.append({"type": "tool_result", "tool_use_id": call.id, "content": out})
-                except Finished as f:
-                    self.reg.log(agent_id, "finish", {"report": f.report[:4000]})
-                    return f.report
-                except (Killed, BudgetExceeded):
-                    raise
-                except (ToolError, GuardError, OSError, ValueError, TimeoutError) as e:
-                    self.reg.log(agent_id, "tool_error", {"tool": call.name, "error": str(e)})
-                    results.append({"type": "tool_result", "tool_use_id": call.id,
-                                    "content": f"Błąd: {e}", "is_error": True})
+                if call.name == "finish":
+                    self.reg.log(agent_id, "finish", {"report": call.input.get("report", "")[:4000]})
+                    return call.input.get("report", "")
+            parallel = len(calls) > 1 and all(c.name == "spawn_agent" for c in calls)
+            if parallel:  # niezależne dzieci pracują równolegle
+                with ThreadPoolExecutor(max_workers=self.cfg.limits.max_children_per_agent) as pool:
+                    results = list(pool.map(lambda c: self._run_tool(agent_id, tools, c), calls))
+            else:
+                results = [self._run_tool(agent_id, tools, c) for c in calls]
             messages.append({"role": "user", "content": results})
             self.reg.touch(agent_id)
         raise BudgetExceeded(f"Limit kroków ({self.cfg.limits.max_steps_per_agent}) wyczerpany.")
+
+    def _run_tool(self, agent_id: str, tools: ToolBox, call) -> dict:
+        self.reg.log(agent_id, "tool_call", {"tool": call.name, "input": call.input})
+        try:
+            out = tools.call(call.name, call.input)
+            return {"type": "tool_result", "tool_use_id": call.id, "content": out}
+        except (Killed, BudgetExceeded):
+            raise
+        except (ToolError, GuardError, OSError, ValueError, TimeoutError) as e:
+            self.reg.log(agent_id, "tool_error", {"tool": call.name, "error": str(e)})
+            return {"type": "tool_result", "tool_use_id": call.id,
+                    "content": f"Błąd: {e}", "is_error": True}
 
 
 def _last_text(content) -> str:

@@ -66,6 +66,10 @@ class Registry:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
 
+    def _q(self, sql: str, params: tuple = ()):
+        with self._lock:
+            return self.db.execute(sql, params).fetchall()
+
     # --- agenci -----------------------------------------------------------
     def create_agent(self, *, parent_id, depth, name, genome_yaml, task, budget_usd) -> str:
         agent_id = f"{name}-{uuid.uuid4().hex[:6]}"
@@ -79,7 +83,8 @@ class Registry:
         return agent_id
 
     def get(self, agent_id: str) -> sqlite3.Row:
-        row = self.db.execute("SELECT * FROM agents WHERE id=?", (agent_id,)).fetchone()
+        rows = self._q("SELECT * FROM agents WHERE id=?", (agent_id,))
+        row = rows[0] if rows else None
         if row is None:
             raise KeyError(agent_id)
         return row
@@ -93,26 +98,20 @@ class Registry:
         self.log(agent_id, "status", {"status": status})
 
     def touch(self, agent_id: str) -> None:
-        self.db.execute("UPDATE agents SET updated_at=? WHERE id=?", (time.time(), agent_id))
+        self._q("UPDATE agents SET updated_at=? WHERE id=?", (time.time(), agent_id))
 
     def count_active(self) -> int:
-        return self.db.execute(
-            f"SELECT COUNT(*) FROM agents WHERE status IN {ACTIVE}"
-        ).fetchone()[0]
+        return self._q(f"SELECT COUNT(*) FROM agents WHERE status IN {ACTIVE}")[0][0]
 
     def count_children(self, agent_id: str) -> int:
-        return self.db.execute(
-            "SELECT COUNT(*) FROM agents WHERE parent_id=?", (agent_id,)
-        ).fetchone()[0]
+        return self._q("SELECT COUNT(*) FROM agents WHERE parent_id=?", (agent_id,))[0][0]
 
     def children_budget(self, agent_id: str) -> float:
         """Budżet zarezerwowany dla dzieci (przyznany, nie wydany)."""
-        return self.db.execute(
-            "SELECT COALESCE(SUM(budget_usd),0) FROM agents WHERE parent_id=?", (agent_id,)
-        ).fetchone()[0]
+        return self._q("SELECT COALESCE(SUM(budget_usd),0) FROM agents WHERE parent_id=?", (agent_id,))[0][0]
 
     def tree(self) -> list[sqlite3.Row]:
-        return self.db.execute("SELECT * FROM agents ORDER BY created_at").fetchall()
+        return self._q("SELECT * FROM agents ORDER BY created_at")
 
     # --- koszty -----------------------------------------------------------
     def add_cost(self, agent_id, model, usd, input_tokens, output_tokens) -> None:
@@ -128,9 +127,7 @@ class Registry:
             )
 
     def spent_today(self) -> float:
-        return self.db.execute(
-            "SELECT COALESCE(SUM(usd),0) FROM costs WHERE day=?", (today(),)
-        ).fetchone()[0]
+        return self._q("SELECT COALESCE(SUM(usd),0) FROM costs WHERE day=?", (today(),))[0][0]
 
     # --- zdarzenia --------------------------------------------------------
     def log(self, agent_id: str | None, kind: str, data: dict) -> None:
@@ -143,8 +140,8 @@ class Registry:
     def events(self, agent_id: str | None = None, limit: int = 100) -> list[sqlite3.Row]:
         if agent_id:
             q = "SELECT * FROM events WHERE agent_id=? ORDER BY id DESC LIMIT ?"
-            return self.db.execute(q, (agent_id, limit)).fetchall()
-        return self.db.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return self._q(q, (agent_id, limit))
+        return self._q("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,))
 
     # --- pytania do użytkownika -------------------------------------------
     def ask(self, agent_id: str, question: str) -> int:
@@ -164,8 +161,8 @@ class Registry:
             )
 
     def get_answer(self, question_id: int) -> str | None:
-        row = self.db.execute("SELECT answer FROM questions WHERE id=?", (question_id,)).fetchone()
-        return row["answer"] if row else None
+        rows = self._q("SELECT answer FROM questions WHERE id=?", (question_id,))
+        return rows[0]["answer"] if rows else None
 
     def open_questions(self) -> list[sqlite3.Row]:
-        return self.db.execute("SELECT * FROM questions WHERE answer IS NULL ORDER BY id").fetchall()
+        return self._q("SELECT * FROM questions WHERE answer IS NULL ORDER BY id")

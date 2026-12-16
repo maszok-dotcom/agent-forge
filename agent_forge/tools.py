@@ -100,11 +100,6 @@ class ToolError(Exception):
     pass
 
 
-class Finished(Exception):
-    def __init__(self, report: str):
-        self.report = report
-
-
 def tool_defs(names: list[str]) -> list[dict]:
     return [{"name": n, "strict": True, **TOOL_SPECS[n]} for n in names]
 
@@ -149,8 +144,8 @@ class ToolBox:
     def t_ask_user(self, question: str) -> str:
         return self.forge.ask_user(self.agent_id, question)
 
-    def t_finish(self, report: str) -> str:
-        raise Finished(report)
+    def t_finish(self, report: str) -> str:  # obsługiwane w pętli agenta
+        return report
 
     # --- replikacja -----------------------------------------------------------
     def t_spawn_agent(self, *, name, purpose, system_prompt, task, model, tools, budget_usd, effort) -> str:

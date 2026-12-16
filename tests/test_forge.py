@@ -145,3 +145,38 @@ def test_path_escape_blocked(cfg):
 
     forge = Forge(cfg, FakeLLM(script))
     assert "poza katalogiem" in forge.submit("x")
+
+
+def test_sibling_children_run_in_parallel(cfg):
+    import threading
+    barrier = threading.Barrier(2, timeout=5)  # zablokuje się, jeśli dzieci idą po kolei
+
+    def script(model, system, messages):
+        if "agentem testowym" in system:
+            barrier.wait()
+            return [ToolUse("finish", {"report": "dziecko ok"})]
+        if len(messages) == 1:
+            return [ToolUse("spawn_agent", spawn_input("a")), ToolUse("spawn_agent", spawn_input("b"))]
+        results = messages[-1]["content"]
+        assert len(results) == 2 and all("dziecko ok" in r["content"] for r in results)
+        return [ToolUse("finish", {"report": "oba gotowe"})]
+
+    forge = Forge(cfg, FakeLLM(script))
+    assert forge.submit("dwa niezależne zadania") == "oba gotowe"
+    assert len(forge.reg.tree()) == 3
+
+
+def test_parallel_spawn_respects_children_limit(cfg):
+    n = cfg.limits.max_children_per_agent + 2
+
+    def script(model, system, messages):
+        if "agentem testowym" in system:
+            return [ToolUse("finish", {"report": "ok"})]
+        if len(messages) == 1:
+            return [ToolUse("spawn_agent", spawn_input(f"d{i}", budget=0.1)) for i in range(n)]
+        errors = [r for r in messages[-1]["content"] if r.get("is_error")]
+        return [ToolUse("finish", {"report": f"błędów: {len(errors)}"})]
+
+    forge = Forge(cfg, FakeLLM(script))
+    assert forge.submit("dużo dzieci") == "błędów: 2"
+    assert len(forge.reg.tree()) == 1 + cfg.limits.max_children_per_agent
