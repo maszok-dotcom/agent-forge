@@ -32,10 +32,17 @@ class AnthropicLLM:
     po stronie serwera ("default")."""
 
     def __init__(self, max_tokens: int = 32000):
-        import anthropic
-
-        self.client = anthropic.Anthropic()
         self.max_tokens = max_tokens
+        self._client = None
+
+    @property
+    def client(self):
+        # klient tworzony przy pierwszym zadaniu, żeby panel startował nawet bez klucza
+        if self._client is None:
+            import anthropic
+
+            self._client = anthropic.Anthropic()
+        return self._client
 
     def create(self, *, model, system, messages, tools, effort) -> LLMResult:
         with self.client.beta.messages.stream(
