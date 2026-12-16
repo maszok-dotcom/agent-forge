@@ -5,6 +5,8 @@ from pathlib import Path
 
 import yaml
 
+from .sandbox import SandboxConfig
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -27,6 +29,7 @@ class Config:
     pricing: dict[str, tuple[float, float]]
     sensitive_tools: tuple[str, ...]
     external: dict = field(default_factory=dict)
+    sandbox: SandboxConfig = field(default_factory=SandboxConfig)
     data_dir: Path = Path("./data")
 
     @property
@@ -57,6 +60,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         pricing={k: (float(v[0]), float(v[1])) for k, v in raw["pricing"].items()},
         sensitive_tools=tuple(raw.get("sensitive_tools", [])),
         external=raw.get("external", {}),
+        sandbox=SandboxConfig.from_dict(raw.get("sandbox")),
         data_dir=data_dir,
     )
     cfg.data_dir.mkdir(parents=True, exist_ok=True)

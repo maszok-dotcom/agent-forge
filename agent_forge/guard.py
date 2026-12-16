@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from .config import Config
 from .registry import Registry
+from .sandbox import Sandbox
 
 
 class GuardError(Exception):
@@ -21,9 +22,10 @@ class BudgetExceeded(GuardError):
 
 
 class Guard:
-    def __init__(self, cfg: Config, registry: Registry):
+    def __init__(self, cfg: Config, registry: Registry, sandbox: Sandbox | None = None):
         self.cfg = cfg
         self.reg = registry
+        self.sandbox = sandbox or Sandbox(cfg.sandbox, cfg.workspaces)
 
     # --- kill switch -------------------------------------------------------
     def killed(self) -> bool:
@@ -35,7 +37,8 @@ class Guard:
 
     def kill(self, reason: str = "manual") -> None:
         self.cfg.kill_file.write_text(reason, encoding="utf-8")
-        self.reg.log(None, "kill", {"reason": reason})
+        killed = self.sandbox.kill_all()
+        self.reg.log(None, "kill", {"reason": reason, "containers_killed": killed})
 
     def unkill(self) -> None:
         self.cfg.kill_file.unlink(missing_ok=True)

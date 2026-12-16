@@ -30,4 +30,15 @@ external:
   codex: ["codex", "exec", "--sandbox", "workspace-write", "{prompt}"]
   timeout_seconds: 1800
 
+# Gdzie uruchamiane są polecenia agentów (claude -p, codex exec).
+sandbox:
+  mode: local                 # local (testy) | docker (osobny kontener na każde wywołanie)
+  image: agent-forge-worker:latest
+  memory: 1g
+  cpus: "1"
+  network: bridge             # "none" = bez internetu
+  mounts: []                  # np. ["~/.claude:/home/worker/.claude", "~/.codex:/home/worker/.codex"]
+  env: []                     # np. [ANTHROPIC_API_KEY] - wartość z otoczenia forge
+  host_workspaces: null       # gdy forge działa w Dockerze: ścieżka data/workspaces na hoście
+
 data_dir: ./data

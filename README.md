@@ -17,8 +17,19 @@ Działa:
 - narzędzia: pliki w katalogu roboczym agenta, `ask_user`, `spawn_agent`,
   `run_claude_code` (`claude -p`), `run_codex` (`codex exec`).
 
-Jeszcze nie ma (kolejne etapy): osobny kontener na każdego agenta, równoległe dzieci,
-panel web, pamięć i skille, samomodyfikacja kodu, WhatsApp.
+Etap 1 (w toku):
+- **sandbox Docker**: każde wywołanie `claude -p` / `codex exec` w osobnym, jednorazowym kontenerze
+  (limit pamięci, CPU i procesów, bez uprawnień, tylko katalog roboczy agenta), kill switch zabija
+  wszystkie kontenery agentów.
+
+Jeszcze nie ma: równoległe dzieci, panel web, pamięć i skille, samomodyfikacja kodu, WhatsApp.
+
+### Tryb docker
+
+```bash
+docker build -f Dockerfile.worker -t agent-forge-worker:latest .
+# config.yaml: sandbox.mode: docker, mounts z logowaniem do Claude/Codex lub env: [ANTHROPIC_API_KEY]
+```
 
 ## Uruchomienie lokalne
 

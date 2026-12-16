@@ -1,15 +1,14 @@
 """Narzędzia agentów. Każde wywołanie przechodzi przez harness (limity, workspace, log)."""
 from __future__ import annotations
 
-import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .genome import ALL_TOOLS, Genome
 from .guard import GuardError
+from .sandbox import SandboxError
 
 if TYPE_CHECKING:
     from .agent import Forge
@@ -174,13 +173,16 @@ class ToolBox:
         if not cmd_tpl:
             raise ToolError(f"Brak konfiguracji dla {key}.")
         cmd = [part.replace("{prompt}", prompt) for part in cmd_tpl]
-        if shutil.which(cmd[0]) is None:
-            raise ToolError(f"Program {cmd[0]} nie jest zainstalowany na tej maszynie.")
         self.forge.guard.check_kill()
         timeout = int(self.forge.cfg.external.get("timeout_seconds", 1800))
         started = time.time()
-        proc = subprocess.run(cmd, cwd=self.ws, capture_output=True, text=True, timeout=timeout,
-                              stdin=subprocess.DEVNULL)
+        try:
+            proc = self.forge.sandbox.run(self.agent_id, self.ws, cmd, timeout)
+        except SandboxError as e:
+            raise ToolError(str(e))
+        except subprocess.TimeoutExpired:
+            raise ToolError(f"{cmd[0]} przekroczył limit czasu {timeout} s.")
+        self.forge.guard.check_kill()
         self.forge.reg.log(self.agent_id, key, {"seconds": round(time.time() - started),
                                                 "returncode": proc.returncode})
         out = (proc.stdout or "")[-20_000:]

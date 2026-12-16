@@ -10,6 +10,7 @@ from .genome import Genome, mother_genome
 from .guard import BudgetExceeded, Guard, GuardError, Killed
 from .llm import LLM, cost_usd
 from .registry import Registry
+from .sandbox import Sandbox
 from .tools import Finished, ToolBox, ToolError, tool_defs
 
 NUDGE = "Jeśli zadanie jest skończone, wywołaj finish z raportem. Jeśli nie, kontynuuj pracę."
@@ -22,7 +23,8 @@ class Forge:
         self.cfg = cfg
         self.llm = llm
         self.reg = registry or Registry(cfg.db_path)
-        self.guard = Guard(cfg, self.reg)
+        self.sandbox = Sandbox(cfg.sandbox, cfg.workspaces)
+        self.guard = Guard(cfg, self.reg, self.sandbox)
         self.ask_callback = ask_callback
         self.on_event = on_event or (lambda agent_id, text: None)
 
