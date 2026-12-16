@@ -24,7 +24,12 @@ Etap 1 (w toku):
 - **równoległe dzieci**: gdy matka zleca kilka niezależnych podzadań naraz, dzieci pracują
   równolegle; limity sprawdzane są atomowo, więc wyścig nie przekroczy limitu dzieci ani budżetu.
 
-Jeszcze nie ma: panel web, pamięć i skille, samomodyfikacja kodu, WhatsApp.
+Etap 2:
+- **panel web** (`forge panel`): zlecanie zadań, drzewo agentów na żywo z kosztami i raportami,
+  odpowiadanie na pytania agentów, przycisk STOP (kill switch). Panel wymaga hasła
+  (`FORGE_PANEL_USER`, `FORGE_PANEL_PASSWORD`).
+
+Jeszcze nie ma: pamięć i skille, samomodyfikacja kodu, WhatsApp.
 
 ### Tryb docker
 
@@ -42,6 +47,7 @@ export ANTHROPIC_API_KEY=...     # albo: ant auth login
 forge run "Zrób research 5 narzędzi do fakturowania w Polsce i zapisz porównanie" --budget 1
 forge status                     # drzewo agentów i koszty
 forge log                        # ostatnie zdarzenia
+forge panel                      # panel web na http://127.0.0.1:8800 (ustaw FORGE_PANEL_USER/PASSWORD)
 forge kill / forge unkill        # kill switch (plik data/KILL)
 forge answer 3 "Polska"          # odpowiedź na pytanie agenta (gdy nie ma terminala)
 pytest                           # testy bez wywołań API

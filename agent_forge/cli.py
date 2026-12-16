@@ -31,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("answer", help="odpowiedz na pytanie agenta")
     a.add_argument("question_id", type=int)
     a.add_argument("text")
+    pn = sub.add_parser("panel", help="uruchom panel web")
+    pn.add_argument("--host", default="127.0.0.1")
+    pn.add_argument("--port", type=int, default=8800)
     sub.add_parser("kill", help="zatrzymaj wszystkie agenty")
     sub.add_parser("unkill", help="wyłącz kill switch")
     args = p.parse_args(argv)
@@ -48,6 +51,16 @@ def main(argv: list[str] | None = None) -> int:
         report = forge.submit(args.task, args.budget)
         print("\n=== RAPORT ===\n" + report)
         print(f"\nKoszt dziś: {reg.spent_today():.4f} USD")
+    elif args.cmd == "panel":
+        import uvicorn
+
+        from .agent import Forge
+        from .llm import AnthropicLLM
+        from .web import create_app
+
+        llm = AnthropicLLM()
+        app = create_app(cfg, lambda: Forge(cfg, llm, reg), reg)
+        uvicorn.run(app, host=args.host, port=args.port)
     elif args.cmd == "status":
         rows = reg.tree()
         by_parent: dict = {}

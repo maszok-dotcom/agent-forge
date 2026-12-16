@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-forge</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --quiet:#6b6b66; --line:#e4e4df; --accent:#2f6fde; --bad:#c2372f; --ok:#2e8b57; --wait:#b7791f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151514; --card:#1f1f1d; --ink:#ececea; --quiet:#a3a39d; --line:#33332f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; }
+  header h1 { font-size:17px; margin:0; }
+  .spacer { flex:1; }
+  .meter { font-variant-numeric: tabular-nums; color:var(--quiet); }
+  .meter b { color:var(--ink); }
+  main { display:grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap:16px; padding:16px 20px; max-width:1300px; margin:0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--quiet); margin:0 0 10px; }
+  textarea, input { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  textarea { min-height:90px; resize:vertical; }
+  .row { display:flex; gap:8px; margin-top:8px; align-items:center; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.stop { background:var(--bad); border-color:var(--bad); color:#fff; font-weight:600; }
+  .agent { border-left:2px solid var(--line); padding:6px 0 6px 10px; margin:6px 0; }
+  .agent .top { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .agent .name { font-weight:600; }
+  .agent .task { color:var(--quiet); font-size:13px; }
+  .agent details { font-size:13px; margin-top:4px; }
+  .agent pre { white-space:pre-wrap; margin:4px 0 0; font:13px/1.4 ui-monospace, monospace; }
+  .badge { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid currentColor; }
+  .running { color:var(--accent); } .waiting { color:var(--wait); } .done { color:var(--ok); } .failed, .stopped { color:var(--bad); }
+  .cost { font-size:12px; color:var(--quiet); font-variant-numeric: tabular-nums; }
+  .children { margin-left:14px; }
+  .q { border:1px solid var(--wait); border-radius:8px; padding:10px; margin-bottom:10px; }
+  .ev { font-size:13px; border-bottom:1px solid var(--line); padding:4px 0; }
+  .ev .t { color:var(--quiet); font-variant-numeric: tabular-nums; margin-right:6px; }
+  .banner { background:var(--bad); color:#fff; padding:8px 20px; display:none; }
+  .empty { color:var(--quiet); font-size:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>agent-forge</h1>
+  <span class="meter">Dziś: <b id="spent">0</b> / <span id="limit">0</span> USD</span>
+  <span class="spacer"></span>
+  <button id="unkill" style="display:none">Wznów system</button>
+  <button class="stop" id="kill">STOP wszystko</button>
+</header>
+<div class="banner" id="banner">Kill switch aktywny: agenci są zatrzymani, nowe zadania są blokowane.</div>
+<main>
+  <div>
+    <section>
+      <h2>Nowe zadanie</h2>
+      <textarea id="task" placeholder="Np. Zrób research 5 narzędzi do fakturowania w Polsce i zapisz porównanie"></textarea>
+      <div class="row">
+        <label for="budget" class="meter">Budżet USD</label>
+        <input id="budget" type="number" min="0.1" step="0.1" placeholder="2" style="width:110px">
+        <span class="spacer"></span>
+        <button class="primary" id="send">Zleć</button>
+      </div>
+    </section>
+    <section style="margin-top:16px">
+      <h2>Drzewo agentów</h2>
+      <div id="tree" class="empty">Brak agentów.</div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>Pytania do Ciebie</h2>
+      <div id="questions" class="empty">Brak pytań.</div>
+    </section>
+    <section style="margin-top:16px">
+      <h2>Ostatnie zdarzenia</h2>
+      <div id="events"></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const STATUS = { running: "pracuje", waiting: "czeka na Ciebie", done: "gotowe", failed: "błąd", stopped: "zatrzymany" };
+const usd = (x) => Number(x).toFixed(x < 1 ? 4 : 2);
+const hhmm = (ts) => new Date(ts * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { const t = await r.text(); throw new Error(t || r.status); }
+  return r.json();
+}
+
+function renderTree(agents) {
+  const box = $("tree"); box.textContent = "";
+  if (!agents.length) { box.className = "empty"; box.textContent = "Brak agentów."; return; }
+  box.className = "";
+  const kids = {};
+  agents.forEach(a => (kids[a.parent_id || "root"] ||= []).push(a));
+  const draw = (parent, into) => (kids[parent] || []).slice().reverse().forEach(a => {
+    const d = el("div", "agent");
+    const top = el("div", "top");
+    top.append(el("span", "name", a.name), el("span", "badge " + a.status, STATUS[a.status] || a.status),
+               el("span", "cost", `${usd(a.spent_usd)} / ${usd(a.budget_usd)} USD · poziom ${a.depth}`));
+    d.append(top, el("div", "task", a.task.slice(0, 220)));
+    if (a.report) { const det = el("details"); det.append(el("summary", "", "Raport"), el("pre", "", a.report)); d.append(det); }
+    const c = el("div", "children"); d.append(c); into.append(d); draw(a.id, c);
+  });
+  draw("root", box);
+}
+
+function renderQuestions(qs) {
+  const box = $("questions"); box.textContent = "";
+  if (!qs.length) { box.className = "empty"; box.textContent = "Brak pytań."; return; }
+  box.className = "";
+  qs.forEach(q => {
+    const d = el("div", "q");
+    d.append(el("div", "cost", q.agent_id), el("div", "", q.question));
+    const inp = el("input"); inp.placeholder = "Twoja odpowiedź";
+    const b = el("button", "primary", "Odpowiedz");
+    b.onclick = async () => { if (!inp.value.trim()) return; await api(`/api/questions/${q.id}`, { answer: inp.value }); refresh(); };
+    const row = el("div", "row"); row.append(inp, b); d.append(row); box.append(d);
+  });
+}
+
+function renderEvents(evs) {
+  const box = $("events"); box.textContent = "";
+  evs.forEach(e => {
+    const d = el("div", "ev");
+    let text = e.kind;
+    if (e.kind === "tool_call") text = `${e.data.tool}`;
+    else if (e.kind === "text") text = e.data.text.slice(0, 160);
+    else if (e.kind === "status") text = `status: ${STATUS[e.data.status] || e.data.status}`;
+    else if (e.kind === "tool_error") text = `błąd ${e.data.tool}: ${e.data.error.slice(0, 140)}`;
+    else if (e.kind === "question") text = `pytanie: ${e.data.question.slice(0, 140)}`;
+    d.append(el("span", "t", hhmm(e.ts)), el("span", "cost", (e.agent_id || "system") + " "), document.createTextNode(text));
+    box.append(d);
+  });
+}
+
+let editingQuestion = false;
+document.addEventListener("focusin", (e) => { editingQuestion = !!e.target.closest(".q"); });
+document.addEventListener("focusout", () => { editingQuestion = false; });
+
+async function refresh() {
+  try {
+    const s = await api("/api/state");
+    $("spent").textContent = usd(s.spent_today); $("limit").textContent = s.daily_budget;
+    $("banner").style.display = s.killed ? "block" : "none";
+    $("unkill").style.display = s.killed ? "inline-block" : "none";
+    renderTree(s.agents);
+    if (!editingQuestion) renderQuestions(s.questions);
+    renderEvents(s.events);
+  } catch (e) { console.error(e); }
+}
+
+$("send").onclick = async () => {
+  const task = $("task").value.trim(); if (task.length < 3) return;
+  const b = parseFloat($("budget").value);
+  try { await api("/api/tasks", { task, budget_usd: isNaN(b) ? null : b }); $("task").value = ""; refresh(); }
+  catch (e) { alert("Nie udało się zlecić: " + e.message); }
+};
+$("kill").onclick = async () => { await api("/api/kill", {}); refresh(); };
+$("unkill").onclick = async () => { await api("/api/unkill", {}); refresh(); };
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>
